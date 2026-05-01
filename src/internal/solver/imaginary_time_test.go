@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"itp-solver-go/internal/config"
-	"itp-solver-go/internal/grid"
+	"itp-solver-go/src/internal/config"
+	"itp-solver-go/src/internal/grid"
 )
 
 func TestRunImaginaryTime(t *testing.T) {

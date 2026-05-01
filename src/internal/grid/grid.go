@@ -5,7 +5,7 @@ import (
 	"math"
 	"os"
 
-	"itp-solver-go/internal/config"
+	"itp-solver-go/src/internal/config"
 )
 
 type GridSetup interface {

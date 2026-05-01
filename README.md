@@ -1,12 +1,12 @@
 # ITP-solver-go
 
-A Go translation of the Fortran ITP solver from the provided `ITP-solver` folder.
+A Go translation of the Fortran ITP solver.
 
 ## Build and run
 
 ```bash
-go build ./...
-./cmd/itp-solver/itp-solver -input param.in -output eigen-energy.out
+go build -o itp-solver-go src/main.go
+./src/itp-solver -input param.in -output eigen-energy.out
 ```
 
 ## Notes

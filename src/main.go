@@ -7,10 +7,10 @@ import (
 	"os"
 	"time"
 
-	"itp-solver-go/internal/config"
-	"itp-solver-go/internal/grid"
-	"itp-solver-go/internal/physics"
-	"itp-solver-go/internal/solver"
+	"itp-solver-go/src/internal/config"
+	"itp-solver-go/src/internal/grid"
+	"itp-solver-go/src/internal/physics"
+	"itp-solver-go/src/internal/solver"
 )
 
 func main() {

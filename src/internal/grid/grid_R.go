@@ -3,7 +3,7 @@ package grid
 import (
 	"math"
 
-	"itp-solver-go/internal/config"
+	"itp-solver-go/src/internal/config"
 )
 
 type Grid2D struct {

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"math"
 
-	"itp-solver-go/internal/fft"
-	"itp-solver-go/internal/grid"
+	"itp-solver-go/src/internal/fft"
+	"itp-solver-go/src/internal/grid"
 )
 
 const (
