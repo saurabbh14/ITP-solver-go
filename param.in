@@ -1,0 +1,4 @@
+R_fix = 5.0
+Z_eff = 0.5
+alpha_2 = 0.25
+Calc_mode = Lab

@@ -1,0 +1,26 @@
+package solver
+
+import (
+	"math"
+	"testing"
+
+	"itp-solver-go/internal/config"
+	"itp-solver-go/internal/grid"
+)
+
+func TestRunImaginaryTime(t *testing.T) {
+    cfg := config.Config{ RFix: 2.0, ZEff: 0.625, Alpha2: 0.277,  }
+	g := grid.New(-102.4, 102.4, 1024)
+	g.SetupSpatial()
+	g.SetupMomentum()
+	g.ComputePotential(cfg)
+	
+	energy, err := RunImaginaryTime(g, cfg.RFix)
+	if err != nil {
+		t.Fatalf("Solver error: %v", err)
+	}
+	expected := -1.1028
+	if math.Abs(energy - expected) > 1e-4 {
+		t.Errorf("Expected Energy ~ %.4f, got %.6f", expected, energy)
+	}
+}
