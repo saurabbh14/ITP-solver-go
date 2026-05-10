@@ -14,15 +14,14 @@ const (
 )
 
 // RunImaginaryTime performs imaginary-time propagation for the first electronic state.
-func RunImaginaryTime(g *grid.Grid, RFix float64) (float64, error) {
+func RunImaginaryTime(g *grid.Grid, RFix float64, pot []float64, f *fft.FFTW) (float64, error) {
 	Nx := g.Nx
 	psi := make([]float64, Nx)
 	psiPrev := make([]float64, Nx)
 	initial := make([]float64, Nx)
 	vpropx := make([]float64, Nx)
 
-	f := fft.NewFFTW(Nx)
-	defer f.FFTWDestroyPlans()
+
 
 	xeq := RFix * 0.5
 	for i := 0; i < Nx; i++ {
@@ -35,7 +34,7 @@ func RunImaginaryTime(g *grid.Grid, RFix float64) (float64, error) {
 	}
 
 	for i := 0; i < Nx; i++ {
-		vpropx[i] = math.Exp(-0.5 * (g.DT / 10.0) * g.Pot[i])
+		vpropx[i] = math.Exp(-0.5 * (g.DT / 10.0) * pot[i])
 	}
 
 	copy(psi, initial)
@@ -77,7 +76,7 @@ func RunImaginaryTime(g *grid.Grid, RFix float64) (float64, error) {
 		}
 
 		if step == maxSteps-1 {
-			return energy, fmt.Errorf("iteration not converged after %d steps", maxSteps)
+			return energy, fmt.Errorf("At R = %.3f, iteration not converged after %d steps", RFix,maxSteps)
 		}
 	}
 

@@ -5,17 +5,20 @@ import (
 	"testing"
 
 	"itp-solver-go/src/internal/config"
+	"itp-solver-go/src/internal/fft"
 	"itp-solver-go/src/internal/grid"
 )
 
 func TestRunImaginaryTime(t *testing.T) {
-    cfg := config.Config{ RFix: 2.0, ZEff: 0.625, Alpha2: 0.277,  }
+    cfg := config.Config{ RFix: 2.0, ZEff: 0.625, Alpha2: 0.277 }
 	g := grid.New(-102.4, 102.4, 1024)
 	g.SetupSpatial()
 	g.SetupMomentum()
-	g.ComputePotential(cfg)
+	g.ComputePotential(cfg.RFix, cfg.ZEff, cfg.Alpha2, cfg.Frame)
+	f := fft.NewFFTW(g.Nx)
+	defer f.FFTWDestroyPlans()
 	
-	energy, err := RunImaginaryTime(g, cfg.RFix)
+	energy, err := RunImaginaryTime(g, cfg.RFix, g.Potx, f)
 	if err != nil {
 		t.Fatalf("Solver error: %v", err)
 	}

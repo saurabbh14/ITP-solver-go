@@ -2,16 +2,15 @@ package grid
 
 import (
 	"math"
+	"fmt"
+	"os"
 
 	"itp-solver-go/src/internal/config"
 )
 
 type Grid2D struct {
-	Nx      int
-	X0      float64
-	XEnd    float64
-	DX      float64
-	DPX     float64
+
+	Grid
 
 	NR      int
 	R0      float64
@@ -19,12 +18,7 @@ type Grid2D struct {
 	DR      float64
 	DPR     float64
 
-	Nstates int
 	Vstates int
-
-	X   []float64
-	Px  []float64
-	Potx []float64
 
 	R   []float64
 	PR  []float64
@@ -35,16 +29,20 @@ type Grid2D struct {
 
 func New2D(x0, xend, r0, rend float64, nx, nr int) *Grid2D {
 	return &Grid2D{
-		X0:		x0,
-		XEnd:	xend,
+		Grid: Grid{
+			X0: 	x0,
+			XEnd:	xend,
+			Nx: 	nx,
+			DT: 	0.005,
+			X:		make([]float64, nx),
+			Px: 	make([]float64, nx),
+			Potx:   make([]float64, nx),
+			Nstates: 1,
+		},
+
 		R0: 	r0,
 		REnd:	rend,
-		Nx:		nx,
-		NR:		nr,
-		Nstates:1,
-		X:      make([]float64, nx),
-		Px:     make([]float64, nx),
-		Potx:    make([]float64, nx),
+		NR:		nr,	
 		R:      make([]float64, nr),
 		PR:     make([]float64, nr),
 		PotR:    make([]float64, nr),
@@ -87,36 +85,33 @@ func (g *Grid2D) SetupMomentum() {
 	}
 }
 
-// ComputePotential builds the softcore potential for the given configuration.
-func (g *Grid2D) ComputePotentialAt(cfg config.Config, R float64) {
-	halfR := R * 0.5
-	switch cfg.Mode {
-	case "Lab":
-		for i := 0; i < g.Nx; i++ {
-			dx1 := g.X[i] - halfR
-			dx2 := g.X[i] + halfR
-			v1 := -cfg.ZEff / math.Sqrt(dx1*dx1+cfg.Alpha2)
-			v2 := -cfg.ZEff / math.Sqrt(dx2*dx2+cfg.Alpha2)
-			g.Potx[i] = v1 + v2
-		}
-	case "KH": // time-independent KH with high-intensity high-frequency approximation.
-		omega := 0.2
-		alpha0 := 2.5
-		dt := 0.005
-		nt := int(2*math.Pi/omega/dt)
-		tg := NewTimeGridwithTimeStep(0.0, 0.005, nt)
-		for i := 0; i < g.Nx; i++ {
-			v1_t := 0.0
-			v2_t := 0.0
-			for _, time := range tg.Tgrid {  
-				dx1 := g.X[i] - halfR + alpha0 * math.Cos(omega*time)
-				dx2 := g.X[i] + halfR + alpha0 * math.Cos(omega*time)
-				v1_t += 1.0/math.Sqrt(dx1*dx1+cfg.Alpha2)
-				v2_t += 1.0/math.Sqrt(dx2*dx2+cfg.Alpha2)		
-			}
-			v1 := -cfg.ZEff * v1_t * tg.DT / (2 * math.Pi / omega)
-			v2 := -cfg.ZEff * v2_t * tg.DT / (2 * math.Pi / omega)
-			g.Potx[i] = v1 + v2
+// ComputeTotalPotential builds the softcore potential for the given configuration.
+func (g *Grid2D) ComputeTotalPotential(cfg config.Config) {
+	g.Pot = make([][]float64, g.NR)
+	for i := 0; i < g.NR; i++ {
+		g.Pot[i] = make([]float64, g.Nx)
+		g.ComputePotential(g.R[i], cfg.ZEff, cfg.Alpha2, cfg.Frame)
+		for j := 0; j < g.Nx; j++ {
+			g.Pot[i][j] = g.Potx[j]
 		}
 	}
+}
+
+// print potential values to a file
+func (g *Grid2D) PrintPotential(cfg config.Config) {
+	filename := fmt.Sprintf("potential2D_%v.dat", cfg.Frame)
+	file, err := os.Create(filename)
+	if err != nil {
+		fmt.Println("Unable to create potential file")
+	}
+	defer file.Close()
+
+	fmt.Fprintln(file, "# R(a.u)	x(a.u.)		Potential(a.u.)")
+	for i, R := range g.R {
+		for j, x := range g.X {
+			fmt.Fprintf(file, "%f %f %f\n", R, x, g.Pot[i][j])
+		}
+		fmt.Fprintf(file, "\n")
+	}
+	fmt.Println("Potential is written to ", filename)
 }

@@ -12,6 +12,7 @@ type GridSetup interface {
 	SetupSpatial()
 	SetupMomentum()
 	ComputePotential()
+	PrintPotential()
 }
 
 type Grid struct {
@@ -25,7 +26,7 @@ type Grid struct {
 
 	X   []float64
 	Px  []float64
-	Pot []float64
+	Potx []float64
 }
 
 func New(x0, xend float64, nx int) *Grid {
@@ -37,7 +38,7 @@ func New(x0, xend float64, nx int) *Grid {
 		Nstates: 1,
 		X:       make([]float64, nx),
 		Px:      make([]float64, nx),
-		Pot:     make([]float64, nx),
+		Potx:     make([]float64, nx),
 	}
 }
 
@@ -63,40 +64,47 @@ func (g *Grid) SetupMomentum() {
 }
 
 // ComputePotential builds the softcore potential for the given configuration.
-func (g *Grid) ComputePotential(cfg config.Config) {
-	halfR := cfg.RFix * 0.5
-	switch cfg.Mode {
-	case "Lab":
+func (g *Grid) ComputePotential(RFix, ZEff, Alpha2 float64, frame config.Frame) {
+	halfR := RFix * 0.5
+	switch frame {
+	case config.FrameLab:
 		for i := 0; i < g.Nx; i++ {
 			dx1 := g.X[i] - halfR
 			dx2 := g.X[i] + halfR
-			v1 := -cfg.ZEff / math.Sqrt(dx1*dx1+cfg.Alpha2)
-			v2 := -cfg.ZEff / math.Sqrt(dx2*dx2+cfg.Alpha2)
-			g.Pot[i] = v1 + v2
+			v1 := -ZEff / math.Sqrt(dx1*dx1+Alpha2)
+			v2 := -ZEff / math.Sqrt(dx2*dx2+Alpha2)
+			g.Potx[i] = v1 + v2
 		}
-	case "KH": // time-independent KH with high-intensity high-frequency approximation.
-		omega := 0.2
+	case config.FrameKH: // time-independent KH with high-intensity high-frequency approximation.
 		alpha0 := 2.5
 		for i := 0; i < g.Nx; i++ {
 			v1_t := 0.0
 			v2_t := 0.0
-			for t := 0; t < int(2*math.Pi/omega/g.DT); t++ {
+			for t := 0; t < int(2*math.Pi/g.DT); t++ {
 				time := float64(t) * g.DT  
-				dx1 := g.X[i] - halfR + alpha0 * math.Cos(omega*time)
-				dx2 := g.X[i] + halfR + alpha0 * math.Cos(omega*time)
-				v1_t += 1.0/math.Sqrt(dx1*dx1+cfg.Alpha2)
-				v2_t += 1.0/math.Sqrt(dx2*dx2+cfg.Alpha2)		
+				dx1 := g.X[i] - halfR + alpha0 * math.Cos(time)
+				dx2 := g.X[i] + halfR + alpha0 * math.Cos(time)
+				v1_t += 1.0/math.Sqrt(dx1*dx1+Alpha2)
+				v2_t += 1.0/math.Sqrt(dx2*dx2+Alpha2)		
 			}
-			v1 := -cfg.ZEff * v1_t * g.DT / (2 * math.Pi / omega)
-			v2 := -cfg.ZEff * v2_t * g.DT / (2 * math.Pi / omega)
-			g.Pot[i] = v1 + v2
+			v1 := -ZEff * v1_t * g.DT / (2 * math.Pi)
+			v2 := -ZEff * v2_t * g.DT / (2 * math.Pi)
+			g.Potx[i] = v1 + v2
+		}
+	default:
+		for i := 0; i < g.Nx; i++ {
+			dx1 := g.X[i] - halfR
+			dx2 := g.X[i] + halfR
+			v1 := -ZEff / math.Sqrt(dx1*dx1+Alpha2)
+			v2 := -ZEff / math.Sqrt(dx2*dx2+Alpha2)
+			g.Potx[i] = v1 + v2
 		}
 	}
 }
 
 // print potential values to a file
-func (g *Grid) PrintPotential(cfg config.Config) {
-	filename := fmt.Sprintf("potential_%v.dat", cfg.Mode)
+func (g *Grid) PrintPotential(cfg config.Config, RFix float64) {
+	filename := fmt.Sprintf("potential_%v_at_%.2f.dat", cfg.Frame, RFix)
 	file, err := os.Create(filename)
 	if err != nil {
 		fmt.Println("Unable to create potential file")
@@ -104,7 +112,7 @@ func (g *Grid) PrintPotential(cfg config.Config) {
 	defer file.Close()
 
 	for i, x := range g.X {
-		fmt.Fprintf(file, "%f %f\n", x, g.Pot[i])
+		fmt.Fprintf(file, "%f %f\n", x, g.Potx[i])
 	}
 	fmt.Println("Potential is written to ", filename)
 }
