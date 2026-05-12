@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"runtime"
 	"time"
 
 	"itp-solver-go/src/internal/config"
@@ -21,11 +22,14 @@ func main() {
 	}
 	start := time.Now()
 
+	fftThreads := runtime.NumCPU() 
+	fmt.Printf("Using %d threads for FFTW\n", fftThreads)
+
 	switch cfg.ITPAt {
 	case config.SinglePoint:
-		solver.RunSinglePointITP(&cfg, outputPath)
+		solver.RunSinglePointITP(&cfg, outputPath, fftThreads)
 	case config.Scan:
-		solver.RunScanITP(&cfg, outputPath)
+		solver.RunScanITP(&cfg, outputPath, fftThreads)
 	}
 	elapsed := time.Since(start)
 	fmt.Printf("Run time = %.6f seconds\n", elapsed.Seconds())

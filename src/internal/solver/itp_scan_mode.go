@@ -12,7 +12,7 @@ import (
 	"itp-solver-go/src/internal/physics"
 )
 
-func RunScanITP(cfg *config.Config, outputPath *string) {
+func RunScanITP(cfg *config.Config, outputPath *string, fftThreads int) {
 	R0 := cfg.ScanParams.RStart
 	REnd := cfg.ScanParams.REnd
 	NR := cfg.ScanParams.NR
@@ -35,7 +35,7 @@ func RunScanITP(cfg *config.Config, outputPath *string) {
 	fmt.Printf("Reduced mass = %.6f a.u.\n", physics.MReduced)
 	fmt.Printf("Effective mass = %.6f a.u.\n", physics.MEff)
 
-	f := fft.NewFFTW(grid.Nx)
+	f := fft.NewFFTW(grid.Nx, fftThreads)
 	defer f.FFTWDestroyPlans()
 	
 	file, err := os.Create(*outputPath)

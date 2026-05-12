@@ -1,6 +1,13 @@
 package fft
 
+/*
+#cgo LDFLAGS: -lfftw3_threads -lfftw3 -lm
+#include <fftw3.h>
+*/
+import "C"
+
 import (
+	"sync"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -84,7 +91,21 @@ type FFTW struct {
 	nPoints int
 }
 
-func NewFFTW(n int) *FFTW {
+var fftwThreadsOnce sync.Once
+func initFFTWThreads(threads int) {
+    fftwThreadsOnce.Do(func() {
+        C.fftw_init_threads()
+        C.fftw_plan_with_nthreads(C.int(threads))
+    })
+}
+
+func destroyFFTWThreads() {
+	C.fftw_cleanup_threads()
+	fmt.Println("FFTW Threads Cleaned!")
+}
+
+func NewFFTW(n, threads int) *FFTW {
+	//initFFTWThreads(threads)
 	buffer := fftw.NewArray(n)
 	for i := 0; i < n; i++ {
 		re := rand.NormFloat64()
@@ -110,6 +131,7 @@ func (f *FFTW) FFTWDestroyPlans() {
 		f.planBackward.Destroy()
 	}
 	fmt.Println("FFTW Plans destroyed!")
+	//destroyFFTWThreads()
 }
 
 func (f *FFTW) Forward(input []complex128) []complex128 {

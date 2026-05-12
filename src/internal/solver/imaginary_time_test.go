@@ -3,6 +3,7 @@ package solver
 import (
 	"math"
 	"testing"
+	"runtime"
 
 	"itp-solver-go/src/internal/config"
 	"itp-solver-go/src/internal/fft"
@@ -10,12 +11,13 @@ import (
 )
 
 func TestRunImaginaryTime(t *testing.T) {
+	threads := runtime.NumCPU()
     cfg := config.Config{ RFix: 2.0, ZEff: 0.625, Alpha2: 0.277 }
 	g := grid.New(-102.4, 102.4, 1024)
 	g.SetupSpatial()
 	g.SetupMomentum()
 	g.ComputePotential(cfg.RFix, cfg.ZEff, cfg.Alpha2, cfg.Frame)
-	f := fft.NewFFTW(g.Nx)
+	f := fft.NewFFTW(g.Nx, threads)
 	defer f.FFTWDestroyPlans()
 	
 	energy, err := RunImaginaryTime(g, cfg.RFix, g.Potx, f)

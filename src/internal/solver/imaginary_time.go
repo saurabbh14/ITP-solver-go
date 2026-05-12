@@ -16,12 +16,10 @@ const (
 // RunImaginaryTime performs imaginary-time propagation for the first electronic state.
 func RunImaginaryTime(g *grid.Grid, RFix float64, pot []float64, f *fft.FFTW) (float64, error) {
 	Nx := g.Nx
+	dt := g.DT
 	psi := make([]float64, Nx)
 	psiPrev := make([]float64, Nx)
 	initial := make([]float64, Nx)
-	vpropx := make([]float64, Nx)
-
-
 
 	xeq := RFix * 0.5
 	for i := 0; i < Nx; i++ {
@@ -33,39 +31,18 @@ func RunImaginaryTime(g *grid.Grid, RFix float64, pot []float64, f *fft.FFTW) (f
 		initial[i] /= math.Sqrt(norm)
 	}
 
-	for i := 0; i < Nx; i++ {
-		vpropx[i] = math.Exp(-0.5 * (g.DT / 10.0) * pot[i])
-	}
-
 	copy(psi, initial)
 	energy := 0.0
-	kprop := make([]complex128, Nx)
-	for i := 0; i < Nx; i++ {
-		phase := -0.5 * (g.DT / 10.0) * g.Px[i] * g.Px[i]
-		kprop[i] = complex(math.Exp(phase), 0)
-	}
 
 	for step := 0; step < maxSteps; step++ {
 		copy(psiPrev, psi)
 		previousEnergy := energy
 
-		psiComplex := make([]complex128, Nx)
-		for i := 0; i < Nx; i++ {
-			psi[i] *= vpropx[i]
-			psiComplex[i] = complex(psi[i], 0)
-		}
+		//psi = splitOperatorStep(psi, pot, g, f, dt)
+		psi = rk4ImaginaryStep(psi, pot, g, f, dt)
 
-		psiComplex = f.Forward(psiComplex)
-		for i := 0; i < Nx; i++ {
-			psiComplex[i] *= kprop[i]
-		}
-		psiComplex = f.Backward(psiComplex)
 
-		for i := 0; i < Nx; i++ {
-			psi[i] = real(psiComplex[i]) * vpropx[i]
-		}
-
-		energy = eigenvalueReal(psi, psiPrev, g.DT/10.0, g.DX)
+		energy = eigenvalueReal(psi, psiPrev, dt, g.DX)
 		norm = integrateReal(psi, psi, g.DX)
 		for i := 0; i < Nx; i++ {
 			psi[i] /= math.Sqrt(norm)
@@ -76,11 +53,96 @@ func RunImaginaryTime(g *grid.Grid, RFix float64, pot []float64, f *fft.FFTW) (f
 		}
 
 		if step == maxSteps-1 {
-			return energy, fmt.Errorf("At R = %.3f, iteration not converged after %d steps", RFix,maxSteps)
+			return energy, fmt.Errorf("At R = %.3f, iteration not converged after %d steps", RFix, maxSteps)
 		}
 	}
 
 	return energy, nil
+}
+
+func splitOperatorStep(psi, pot []float64, g *grid.Grid, f *fft.FFTW, dt float64) []float64 {
+	Nx := g.Nx
+	psiComplex := make([]complex128, Nx)
+	for i := 0; i < Nx; i++ {
+		psi[i] *= math.Exp(-0.5 * dt * pot[i])
+		psiComplex[i] = complex(psi[i], 0)
+	}
+	psiComplex = f.Forward(psiComplex)
+	for i := 0; i < Nx; i++ {
+		psiComplex[i] *= complex(math.Exp(-0.5 * dt * g.Px[i] * g.Px[i]),0)
+	}
+	psiComplex = f.Backward(psiComplex)
+	for i := 0; i < Nx; i++ {
+		psi[i] = real(psiComplex[i]) * math.Exp(-0.5 * dt * pot[i])
+	}
+	return psi
+}
+
+// rk4ImaginaryStep performs one imaginary-time propagation step for psi using RK4.
+// Replace the split-step propagation block in RunImaginaryTime with:
+//
+//	psi = rk4ImaginaryStep(psi, pot, g, f, dt)
+func rk4ImaginaryStep(psi, pot []float64, g *grid.Grid, f *fft.FFTW, dt float64) []float64 {
+	Nx := len(psi)
+	k1 := make([]float64, Nx)
+	k2 := make([]float64, Nx)
+	k3 := make([]float64, Nx)
+	k4 := make([]float64, Nx)
+	tmp := make([]float64, Nx)
+	result := make([]float64, Nx)
+
+	Hpsi := hamiltonianReal(psi, pot, g, f)
+	for i := 0; i < Nx; i++ {
+		k1[i] = -Hpsi[i]
+	}
+
+	for i := 0; i < Nx; i++ {
+		tmp[i] = psi[i] + 0.5*dt*k1[i]
+	}
+	Htmp := hamiltonianReal(tmp, pot, g, f)
+	for i := 0; i < Nx; i++ {
+		k2[i] = -Htmp[i]
+	}
+
+	for i := 0; i < Nx; i++ {
+		tmp[i] = psi[i] + 0.5*dt*k2[i]
+	}
+	Htmp = hamiltonianReal(tmp, pot, g, f)
+	for i := 0; i < Nx; i++ {
+		k3[i] = -Htmp[i]
+	}
+
+	for i := 0; i < Nx; i++ {
+		tmp[i] = psi[i] + dt*k3[i]
+	}
+	Htmp = hamiltonianReal(tmp, pot, g, f)
+	for i := 0; i < Nx; i++ {
+		k4[i] = -Htmp[i]
+	}
+
+	for i := 0; i < Nx; i++ {
+		result[i] = psi[i] + dt*(k1[i]+2*k2[i]+2*k3[i]+k4[i])/6.0
+	}
+	return result
+}
+
+func hamiltonianReal(psi, pot []float64, g *grid.Grid, f *fft.FFTW) []float64 {
+	Nx := len(psi)
+	psiComplex := make([]complex128, Nx)
+	for i := 0; i < Nx; i++ {
+		psiComplex[i] = complex(psi[i], 0)
+	}
+	psiComplex = f.Forward(psiComplex)
+	for i := 0; i < Nx; i++ {
+		psiComplex[i] *= complex(0.5*g.Px[i]*g.Px[i], 0)
+	}
+	psiComplex = f.Backward(psiComplex)
+
+	h := make([]float64, Nx)
+	for i := 0; i < Nx; i++ {
+		h[i] = real(psiComplex[i]) + pot[i]*psi[i]
+	}
+	return h
 }
 
 func eigenvalueReal(A, B []float64, dt2 float64, dx float64) float64 {

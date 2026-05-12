@@ -2,5 +2,5 @@ R_fix = 5.0
 Z_eff = 0.5
 alpha_2 = 0.25
 Frame = Lab
-ITPAt = Scan
+ITPAt = SinglePoint
 scParamsPath = Z_interpolated_optimized_a2_parameters_with_go.txt

@@ -11,7 +11,7 @@ import (
 	"itp-solver-go/src/internal/physics"
 )
 
-func RunSinglePointITP(cfg *config.Config, outputPath *string) {
+func RunSinglePointITP(cfg *config.Config, outputPath *string, fftThreads int) {
 	grid := grid.New(-102.4, 102.4, 1024)
 	grid.SetupSpatial()
 	grid.SetupMomentum()
@@ -27,7 +27,7 @@ func RunSinglePointITP(cfg *config.Config, outputPath *string) {
 	fmt.Printf("Reduced mass = %.6f a.u.\n", physics.MReduced)
 	fmt.Printf("Effective mass = %.6f a.u.\n", physics.MEff)
 
-	f := fft.NewFFTW(grid.Nx)
+	f := fft.NewFFTW(grid.Nx, fftThreads)
 	defer f.FFTWDestroyPlans()
 
 	file, err := os.Create(*outputPath)
