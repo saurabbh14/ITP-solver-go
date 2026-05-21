@@ -76,12 +76,12 @@ func IFFT(input []complex128) []complex128 {
 	return output
 }
 
-/* FFTW for more efficient implementation */
+// FFTW for more efficient implementation */
 type FFTW struct {
-	buffer *fftw.Array
-	planForward *fftw.Plan
+	buffer       *fftw.Array
+	planForward  *fftw.Plan
 	planBackward *fftw.Plan
-	nPoints int
+	nPoints      int
 }
 
 func NewFFTW(n int) *FFTW {
@@ -95,9 +95,9 @@ func NewFFTW(n int) *FFTW {
 	planForward := fftw.NewPlan(buffer, buffer, fftw.Forward, fftw.Estimate)
 	planBackward := fftw.NewPlan(buffer, buffer, fftw.Backward, fftw.Estimate)
 	return &FFTW{
-		buffer: buffer,
-		nPoints: n,
-		planForward: planForward,
+		buffer:       buffer,
+		nPoints:      n,
+		planForward:  planForward,
 		planBackward: planBackward,
 	}
 }
@@ -126,7 +126,7 @@ func (f *FFTW) Forward(input []complex128) []complex128 {
 	}
 	return input
 }
-func (f *FFTW) Backward(input[]complex128) []complex128 {
+func (f *FFTW) Backward(input []complex128) []complex128 {
 	n := len(input)
 	if n == 0 {
 		return nil
