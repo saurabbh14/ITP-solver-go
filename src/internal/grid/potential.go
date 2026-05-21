@@ -77,20 +77,9 @@ func (sc SoftCore[T]) EvaluateOneDimAt(x T) T {
 }
 
 func (sc SoftCore[T]) EvaluateTimeOneDimAt(x T, t float64, tdfunc TDPerturbation) T {
-	soft := sc.SoftParam * sc.SoftParam
 	shift := tdfunc.EvaluateAtTime(t)
-
-	switch v := any(x).(type) {
-	case float64:
-		d := v - (sc.Centre + shift)
-		return any(sc.Charge / math.Sqrt(d*d+soft)).(T)
-	case complex128:
-		d := v - complex(sc.Centre+shift, 0.0)
-		return any(complex(sc.Charge, 0.0) /
-			cmplx.Sqrt(d*d+complex(soft, 0.0))).(T)
-	default:
-		panic("unsupported type")
-	}
+	sc.setCenter(sc.Centre - shift)
+	return sc.EvaluateOneDimAt(x)
 }
 
 func (sc SoftCore[T]) EvaluateKH(x, alpha0 float64, order uint8) float64 {
@@ -112,11 +101,6 @@ func (sc SoftCore[T]) EvaluateOnGridInPlace(fn, x []T) {
 type H2plus[T VarType] struct {
 	pot SoftCore[T]
 	rad float64
-}
-
-func (h2p H2plus[T]) EvaluateTimeOneDimAt(x T, t float64) T {
-	//TODO implement me
-	panic("implement me")
 }
 
 func (h2p H2plus[T]) String() string {
@@ -143,6 +127,38 @@ func (h2p H2plus[T]) EvaluateOneDimAt(x T) T {
 	default:
 		panic("unsupported type")
 	}
+}
+
+func (h2p H2plus[T]) EvaluateTimeOneDimAt(x T, t float64, tdfunc TDPerturbation) T {
+	shift := tdfunc.EvaluateAtTime(t)
+	switch any(x).(type) {
+	case float64:
+		h2p.pot.setCenter(-h2p.rad/2 - shift)
+		vzRad1 := h2p.pot.EvaluateOneDimAt(x)
+		h2p.pot.setCenter(h2p.rad/2 - shift)
+		vzRad2 := h2p.pot.EvaluateOneDimAt(x)
+		return vzRad1 + vzRad2
+
+	case complex128:
+		h2p.pot.setCenter(-h2p.rad/2 - shift)
+		vzRad1 := h2p.pot.EvaluateOneDimAt(x)
+		h2p.pot.setCenter(h2p.rad/2 - shift)
+		vzRad2 := h2p.pot.EvaluateOneDimAt(x)
+		return vzRad1 + vzRad2
+
+	default:
+		panic("unsupported type")
+	}
+}
+
+func (h2p H2plus[T]) EvaluateKH(x, alpha0 float64, order uint8) float64 {
+	tdfunc := NewSin(alpha0, 1, 0.)
+	xT := any(x).(T)
+	integrand := func(t float64) float64 {
+		return any(h2p.EvaluateTimeOneDimAt(xT, t, tdfunc)).(float64) * math.Cos(float64(order)*t)
+	}
+	result := quad.Fixed(integrand, 0., math.Pi, 64, quad.Legendre{}, 0)
+	return result / (2 * math.Pi)
 }
 
 func (h2p H2plus[T]) EvaluateOnGridInPlace(fn, x []T) {
