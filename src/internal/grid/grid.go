@@ -7,60 +7,135 @@ import (
 	"os"
 )
 
-// Axis is a 1D coordinate axis paired with its momentum dual.
-type Axis struct {
-	N     int
-	Start float64
-	End   float64
-	DX    float64
-	DP    float64
-	X     []float64 // coordinate values
-	P     []float64 // momentum values (FFT ordering)
+// Grid1D is a 1D coordinate axis paired with its momentum dual.
+type Grid1D struct {
+	nPoints uint32
+	rMin    float64
+	rMax    float64
+	boxLen  float64
+	dr      float64
+	kMin    float64
+	kMax    float64
+	kLength float64
+	dk      float64
+	cutoffE float64
+
+	X []float64 // coordinate values
+	P []float64 // momentum values (FFT ordering)
 }
 
-func NewAxis(start, end float64, n int) *Axis {
-	return &Axis{
-		N:     n,
-		Start: start,
-		End:   end,
-		X:     make([]float64, n),
-		P:     make([]float64, n),
+func (a *Grid1D) RMin() float64    { return a.rMin }
+func (a *Grid1D) RMax() float64    { return a.rMax }
+func (a *Grid1D) NPoints() uint32  { return a.nPoints }
+func (a *Grid1D) DeltaR() float64  { return a.dr }
+func (a *Grid1D) Length() float64  { return a.boxLen }
+func (a *Grid1D) DeltaK() float64  { return a.dk }
+func (a *Grid1D) KMin() float64    { return a.kMin }
+func (a *Grid1D) KMax() float64    { return a.kMax }
+func (a *Grid1D) CutoffE() float64 { return a.cutoffE }
+
+func (a *Grid1D) String() string {
+	return fmt.Sprintf("RadGrid{rMin: %.6g, rMax: %.6g, nPoints: %d, deltaK: %.6g, CutOffe: %.6g}",
+		a.rMin, a.rMax, a.nPoints, a.boxLen, a.cutoffE)
+}
+
+func (a *Grid1D) DisplayInfo() {
+	fmt.Println("#-------------------------------------------------------------")
+	fmt.Println("# Real-Space-grid parameters:")
+	fmt.Printf("Real Space - Min:    %8.4g | Max: %8.4g | Dr: %8.4g\n", a.RMin(), a.RMax(), a.DeltaR())
+	fmt.Printf("K Space    - Min:    %8.4g | Max: %8.4g | Dk: %8.4g\n", a.KMin(), a.KMax(), a.DeltaK())
+	fmt.Printf("Grid       - Length: %8.4g | Points: %5d | Cutoff Energy: %8.4g\n",
+		a.Length(), a.NPoints(), a.CutoffE())
+	fmt.Println("#-------------------------------------------------------------")
+}
+
+func NewAxis(start, end float64, n uint32) *Grid1D {
+	length := end - start
+	dr := length / float64(n)
+	dk := 2.0 * math.Pi / length
+	kIn := -math.Pi / dr
+	kFin := math.Pi / dr
+	kLen := kFin - kIn
+	cutoffE := math.Pow(kFin, 2) / 2
+
+	return &Grid1D{
+		nPoints: n,
+		rMin:    start,
+		rMax:    end,
+		boxLen:  length,
+		dr:      dr,
+		dk:      dk,
+		kMin:    kIn,
+		kMax:    kFin,
+		kLength: kLen,
+		cutoffE: cutoffE,
 	}
 }
 
-// SetupSpatial fills X with evenly spaced coordinates and computes DX, DP.
-func (a *Axis) SetupSpatial() {
-	a.DX = (a.End - a.Start) / float64(a.N-1)
-	for i := range a.X {
-		a.X[i] = a.Start + float64(i)*a.DX
-	}
-	a.DP = 2.0 * math.Pi / (a.DX * float64(a.N))
+func (a *Grid1D) Redefine(start, end float64, n uint32) {
+	a.nPoints = n
+	a.rMin = start
+	a.rMax = end
+	a.boxLen = end - start
+	a.dr = a.boxLen / float64(n)
+	a.dk = 2.0 * math.Pi / a.boxLen
+	a.kMin = -math.Pi / a.dr
+	a.kMax = math.Pi / a.dr
+	a.kLength = a.kMax - a.kMin
+	a.cutoffE = math.Pow(a.kMax, 2) / 2
 }
 
 // SetupMomentum fills P with the standard discrete Fourier-space ordering
 // (positive frequencies followed by negative ones). Requires SetupSpatial first.
-func (a *Axis) SetupMomentum() {
-	half := a.N / 2
-	for i := range a.P {
-		if i < half {
-			a.P[i] = float64(i) * a.DP
-		} else {
-			a.P[i] = -float64(a.N-i) * a.DP
-		}
+func (a *Grid1D) SetupMomentum() {
+	nby2 := a.nPoints / 2
+	a.P = make([]float64, a.nPoints)
+	a.P[0] = 0.
+	a.P[nby2] = -float64(nby2) * a.dk
+	for i := uint32(1); i < nby2; i++ {
+		a.P[i] = -float64(i) * a.dk
+		a.P[i+nby2] = float64(nby2-i) * a.dk
 	}
 }
 
-// Default parameters for the time-independent Kramers–Henneberger
-// (high-intensity, high-frequency) potential.
-const (
-	khOmega  = 0.2
-	khAlpha0 = 2.5
-	khDt     = 0.005
-)
+func (a *Grid1D) GetKinE() []float64 {
+	nby2 := a.nPoints / 2
+	ke := make([]float64, a.nPoints)
+	ke[0] = 0.
+	ke[nby2] = math.Pow(-float64(nby2)*a.dk, 2)
+	for i := uint32(1); i < nby2; i++ {
+		ke[i] = math.Pow(-float64(i)*a.dk, 2)
+		ke[i+nby2] = math.Pow(float64(nby2-i)*a.dk, 2)
+	}
+	return ke
+}
 
-// Grid is a 1D Axis with an associated softcore potential.
+type TimeGrid struct {
+	NT   int
+	T0   float64
+	TEnd float64
+	DT   float64
+}
+
+func NewTimeGrid(t0, dt float64, nt int) *TimeGrid {
+	return &TimeGrid{
+		NT:   nt,
+		T0:   t0,
+		DT:   dt,
+		TEnd: t0 + float64(nt)*dt,
+	}
+}
+
+func (grid *TimeGrid) Redefine(t0, dt float64, nt int) {
+	grid.T0 = t0
+	grid.TEnd = dt
+	grid.DT = dt
+	grid.NT = nt
+}
+
+// Grid is a 1D Grid1D with an associated softcore potential.
 type Grid struct {
-	*Axis
+	*Grid1D
 	DT      float64
 	Nstates int
 	Pot     []float64
@@ -68,7 +143,7 @@ type Grid struct {
 
 func New(x0, xend float64, nx int) *Grid {
 	return &Grid{
-		Axis:    NewAxis(x0, xend, nx),
+		Grid1D:  NewAxis(x0, xend, nx),
 		DT:      khDt,
 		Nstates: 1,
 		Pot:     make([]float64, nx),
