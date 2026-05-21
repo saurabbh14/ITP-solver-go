@@ -1,2 +1,6 @@
 *.dat
 *.sum
+*.xml
+.idea/*
+/main
+.idea
