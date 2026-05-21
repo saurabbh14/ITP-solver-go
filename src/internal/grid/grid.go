@@ -110,64 +110,15 @@ func (a *Grid1D) GetKinE() []float64 {
 	return ke
 }
 
-type TimeGrid struct {
-	NT   int
-	T0   float64
-	TEnd float64
-	DT   float64
-}
-
-func NewTimeGrid(t0, dt float64, nt int) *TimeGrid {
-	return &TimeGrid{
-		NT:   nt,
-		T0:   t0,
-		DT:   dt,
-		TEnd: t0 + float64(nt)*dt,
+func (a *Grid1D) GetFuncOnGrid(function Function[float64]) []float64 {
+	Pot := make([]float64, a.nPoints)
+	for iGrid := 0; iGrid < int(a.nPoints); iGrid++ {
+		Pot[iGrid] = function.EvaluateOneDimAt(a.P[iGrid])
 	}
+	return Pot
 }
 
-func (grid *TimeGrid) Redefine(t0, dt float64, nt int) {
-	grid.T0 = t0
-	grid.TEnd = dt
-	grid.DT = dt
-	grid.NT = nt
-}
-
-// Grid is a 1D Grid1D with an associated softcore potential.
-type Grid struct {
-	*Grid1D
-	DT      float64
-	Nstates int
-	Pot     []float64
-}
-
-func New(x0, xend float64, nx int) *Grid {
-	return &Grid{
-		Grid1D:  NewAxis(x0, xend, nx),
-		DT:      khDt,
-		Nstates: 1,
-		Pot:     make([]float64, nx),
-	}
-}
-
-// ComputePotential fills Pot using cfg.RFix as the internuclear separation.
-func (g *Grid) ComputePotential(cfg config.Config) {
-	g.ComputePotentialAt(cfg, cfg.RFix)
-}
-
-// ComputePotentialAt fills Pot for an explicit internuclear separation R.
-func (g *Grid) ComputePotentialAt(cfg config.Config, R float64) {
-	halfR := R * 0.5
-	switch cfg.Mode {
-	case "Lab":
-		computeLabPotential(g.Pot, g.X, halfR, cfg.ZEff, cfg.Alpha2)
-	case "KH":
-		computeKHPotential(g.Pot, g.X, halfR, cfg.ZEff, cfg.Alpha2, g.DT)
-	}
-}
-
-// PrintPotential writes the potential to a file named after the mode.
-func (g *Grid) PrintPotential(cfg config.Config) error {
+func (g *Grid1D) PrintPotential(cfg config.Config) error {
 	filename := fmt.Sprintf("potential_%v.dat", cfg.Mode)
 	file, err := os.Create(filename)
 	if err != nil {
@@ -189,28 +140,25 @@ func (g *Grid) PrintPotential(cfg config.Config) error {
 	return nil
 }
 
-// --- shared potential kernels ---
+type TimeGrid struct {
+	NT   int
+	T0   float64
+	TEnd float64
+	DT   float64
+}
 
-func computeLabPotential(pot, x []float64, halfR, z, alpha2 float64) {
-	for i, xi := range x {
-		dx1 := xi - halfR
-		dx2 := xi + halfR
-		pot[i] = -z/math.Sqrt(dx1*dx1+alpha2) - z/math.Sqrt(dx2*dx2+alpha2)
+func NewTimeGrid(t0, dt float64, nt int) *TimeGrid {
+	return &TimeGrid{
+		NT:   nt,
+		T0:   t0,
+		DT:   dt,
+		TEnd: t0 + float64(nt)*dt,
 	}
 }
 
-func computeKHPotential(pot, x []float64, halfR, z, alpha2, dt float64) {
-	period := 2 * math.Pi / khOmega
-	nt := int(period / dt)
-	for i, xi := range x {
-		var s1, s2 float64
-		for t := 0; t < nt; t++ {
-			shift := khAlpha0 * math.Cos(khOmega*float64(t)*dt)
-			dx1 := xi - halfR + shift
-			dx2 := xi + halfR + shift
-			s1 += 1.0 / math.Sqrt(dx1*dx1+alpha2)
-			s2 += 1.0 / math.Sqrt(dx2*dx2+alpha2)
-		}
-		pot[i] = -z * (s1 + s2) * dt / period
-	}
+func (grid *TimeGrid) Redefine(t0, dt float64, nt int) {
+	grid.T0 = t0
+	grid.TEnd = dt
+	grid.DT = dt
+	grid.NT = nt
 }

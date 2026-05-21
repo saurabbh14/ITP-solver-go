@@ -2,10 +2,6 @@ package grid
 
 import "math"
 
-type TFunc interface {
-	Function[float64]
-}
-
 type TDPerturbation interface {
 	EvaluateAtTime(t float64) float64
 }
@@ -35,49 +31,49 @@ func (S *Sinusoidal) EvaluateAtTime(value float64) float64 {
 }
 
 type ProductTDPerturbation struct {
-	funcs []TFunc
+	funcs []TDPerturbation
 }
 
-func NewProductFunc(fs ...TFunc) *ProductTDPerturbation {
+func NewProductFunc(fs ...TDPerturbation) *ProductTDPerturbation {
 	return &ProductTDPerturbation{funcs: fs}
 }
 
-func (PF *ProductTDPerturbation) Redefine(funcs ...TFunc) {
+func (PF *ProductTDPerturbation) Redefine(funcs ...TDPerturbation) {
 	PF.funcs = funcs
 }
 
-func (PF *ProductTDPerturbation) Add(f TFunc) {
+func (PF *ProductTDPerturbation) Add(f TDPerturbation) {
 	PF.funcs = append(PF.funcs, f)
 }
 
 func (PF *ProductTDPerturbation) EvaluateAtTime(t float64) float64 {
 	s := 1.0
 	for _, f := range PF.funcs {
-		s *= f.EvaluateOneDimAt(t)
+		s *= f.EvaluateAtTime(t)
 	}
 	return s
 }
 
 type SumFunc struct {
-	funcs []TFunc
+	funcs []TDPerturbation
 }
 
-func NewSumFunc(fs ...TFunc) *SumFunc {
+func NewSumFunc(fs ...TDPerturbation) *SumFunc {
 	return &SumFunc{funcs: fs}
 }
 
-func (sf *SumFunc) Redefine(fs ...TFunc) {
+func (sf *SumFunc) Redefine(fs ...TDPerturbation) {
 	sf.funcs = fs
 }
 
-func (sf *SumFunc) Add(f TFunc) {
+func (sf *SumFunc) Add(f TDPerturbation) {
 	sf.funcs = append(sf.funcs, f)
 }
 
 func (sf *SumFunc) EvaluateAtTime(t float64) float64 {
 	var s float64
 	for _, f := range sf.funcs {
-		s += f.EvaluateOneDimAt(t)
+		s += f.EvaluateAtTime(t)
 	}
 	return s
 }

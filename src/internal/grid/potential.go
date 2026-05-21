@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"math/cmplx"
+
+	"gonum.org/v1/gonum/integrate/quad"
 )
 
 type VarType interface {
@@ -12,7 +14,16 @@ type VarType interface {
 
 type Function[T VarType] interface {
 	EvaluateOneDimAt(x T) T
-	EvaluateTimeOneDimAt(x T, t float64) T
+}
+
+type TimeDependentFunction[T VarType] interface {
+	Function[T]
+	EvaluateTimeOneDimAt(x T, t float64, perturb TDPerturbation) T
+}
+
+type KHFunction interface {
+	Function[float64]
+	EvaluateKH(x float64) float64
 }
 
 // SoftCore with generic type parameter
@@ -20,11 +31,6 @@ type SoftCore[T VarType] struct {
 	Charge    float64
 	Centre    float64
 	SoftParam float64
-}
-
-func (sc SoftCore[T]) EvaluateTimeOneDimAt(x T, t float64) T {
-	//TODO implement me
-	panic("implement me")
 }
 
 func NewSoftCore[T VarType](charge, center, softParam float64) *SoftCore[T] {
@@ -68,6 +74,33 @@ func (sc SoftCore[T]) EvaluateOneDimAt(x T) T {
 	default:
 		panic("unsupported type")
 	}
+}
+
+func (sc SoftCore[T]) EvaluateTimeOneDimAt(x T, t float64, tdfunc TDPerturbation) T {
+	soft := sc.SoftParam * sc.SoftParam
+	shift := tdfunc.EvaluateAtTime(t)
+
+	switch v := any(x).(type) {
+	case float64:
+		d := v - (sc.Centre + shift)
+		return any(sc.Charge / math.Sqrt(d*d+soft)).(T)
+	case complex128:
+		d := v - complex(sc.Centre+shift, 0.0)
+		return any(complex(sc.Charge, 0.0) /
+			cmplx.Sqrt(d*d+complex(soft, 0.0))).(T)
+	default:
+		panic("unsupported type")
+	}
+}
+
+func (sc SoftCore[T]) EvaluateKH(x, alpha0 float64, order uint8) float64 {
+	tdfunc := NewSin(alpha0, 1, 0.)
+	xT := any(x).(T)
+	integrand := func(t float64) float64 {
+		return any(sc.EvaluateTimeOneDimAt(xT, t, tdfunc)).(float64) * math.Cos(float64(order)*t)
+	}
+	result := quad.Fixed(integrand, 0., math.Pi, 64, quad.Legendre{}, 0)
+	return result / (2 * math.Pi)
 }
 
 func (sc SoftCore[T]) EvaluateOnGridInPlace(fn, x []T) {
